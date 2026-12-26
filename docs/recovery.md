@@ -19,6 +19,7 @@ from agentpostmortem.domain.outcome import AgentOutcome, Status
 from agentpostmortem.domain.scenario import Scenario
 from agentpostmortem.recovery import run_process
 
+
 class Delivery:
     name = "delivery"
 
@@ -29,6 +30,7 @@ class Delivery:
                 store.put(step.id, True)
                 tools.finish_step(step.id)
         return AgentOutcome(Status.COMPLETED, "Delivery complete")
+
 
 if __name__ == "__main__":
     case = Scenario.from_yaml(next(Path("scenarios").glob("APM-S012-*")))
