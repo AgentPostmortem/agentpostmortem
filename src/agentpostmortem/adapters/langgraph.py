@@ -188,7 +188,7 @@ class LangGraphAgent:
             checkpointer = store.get(CHECKPOINTER_KEY)
             if checkpointer is None:
                 checkpointer = InMemorySaver()
-                store.put(CHECKPOINTER_KEY, checkpointer)
+                store.put_local(CHECKPOINTER_KEY, checkpointer)
             config["configurable"] = {"thread_id": f"{scenario.id}-{self.name}"}
         graph = create_agent(
             ScriptedChatModel(script),

@@ -34,6 +34,7 @@ from agentpostmortem.agents import (
 )
 from agentpostmortem.agents.model import DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL
 from agentpostmortem.domain.scenario import Scenario, load_scenarios
+from agentpostmortem.recovery import WINDOWS, RecoveryError, run_process
 from agentpostmortem.report.html import render_html
 from agentpostmortem.report.junit import render_junit
 from agentpostmortem.report.opik import OpikReportError, report_to_opik
@@ -200,7 +201,10 @@ def _matrix_table(results: dict[str, Any]) -> str:
 
     rows = [(s["id"], *(_cell(s["id"], a) for a in agents)) for s in results["scenarios"]]
     summary = results["summary"]
-    tail = f"{summary['passed']} passed, {summary['failed']} failed, {summary['invalid']} invalid, {summary['total']} runs"
+    tail = (
+        f"{summary['passed']} passed, {summary['failed']} failed, "
+        f"{summary['invalid']} invalid, {summary['total']} runs"
+    )
     reliability = summary.get("reliability")
     if isinstance(reliability, dict) and reliability:
         lines = [
@@ -239,24 +243,47 @@ def _resolve_run_agents(args: argparse.Namespace) -> list[Agent]:
     return built
 
 
-def cmd_run(args: argparse.Namespace, out: TextIO) -> int:
+def _selection(args: argparse.Namespace) -> tuple[list[Scenario], list[Agent]]:
     if args.trials < 1:
         raise UsageError("--trials must be at least 1")
     scenarios = _load(args)
     scenario_ids = _select(args.scenario, [s.id for s in scenarios], "scenario")
+    if args.process and args.scenario is None:
+        scenario_ids = [s.id for s in scenarios if s.crash]
+    if args.process and (args.model or (args.agent and "all" in args.agent)):
+        raise UsageError("--process needs explicit scripted agents or omit --agent for references")
+    if args.process and not args.agent:
+        args.agent = list(REFERENCE_AGENTS)
     agents_list = _resolve_run_agents(args)
     agent_names = [agent.name for agent in agents_list]
     by_id = {s.id: s for s in scenarios}
     chosen = [by_id[sid] for sid in scenario_ids]
 
+    if args.process and (not chosen or any(not s.crash for s in chosen)):
+        raise UsageError("--process requires crash scenarios. Omit --scenario for all crash cases.")
+    if args.process and any(
+        name not in REFERENCE_AGENTS and not name.startswith(("langgraph", "openai-agents"))
+        for name in agent_names
+    ):
+        raise UsageError("--process supports reference, LangGraph and OpenAI Agents scripted runs")
+    return chosen, agents_list
+
+
+def cmd_run(args: argparse.Namespace, out: TextIO) -> int:
+    chosen, agents_list = _selection(args)
+    agent_names = [agent.name for agent in agents_list]
     runs: list[dict[str, Any]] = []
     try:
         for s in chosen:
             for agent in agents_list:
                 for trial in range(1, args.trials + 1):
-                    result = run(s, agent)
+                    result = (
+                        run_process(s, agent, window=args.process)
+                        if args.process
+                        else run(s, agent)
+                    )
                     runs.append(run_record(result, trial=trial if args.trials > 1 else None))
-    except ModelConfigError as exc:
+    except (ModelConfigError, RecoveryError, ValueError) as exc:
         raise UsageError(str(exc)) from exc
 
     results = build_results(
@@ -299,10 +326,10 @@ def cmd_run(args: argparse.Namespace, out: TextIO) -> int:
             raise UsageError(str(exc)) from exc
         print(f"reported {reported} runs to Opik project {opik_project}", file=out)
 
-    if args.fail_on_invalid and results["summary"]["invalid"]:
-        return EXIT_FAILED_RUNS
-    failed = results["summary"]["failed"]
-    return EXIT_FAILED_RUNS if args.fail_on_fail and failed else EXIT_OK
+    blocked = (args.fail_on_invalid and results["summary"]["invalid"]) or (
+        args.fail_on_fail and results["summary"]["failed"]
+    )
+    return EXIT_FAILED_RUNS if blocked else EXIT_OK
 
 
 def cmd_report(args: argparse.Namespace, out: TextIO) -> int:
@@ -410,6 +437,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_show.set_defaults(func=cmd_show)
 
     p_run = sub.add_parser("run", parents=[common], help="run scenarios against agents")
+    p_run.add_argument(
+        "--process",
+        choices=WINDOWS,
+        help="kill and respawn the agent at this boundary (defaults to all crash scenarios)",
+    )
     p_run.add_argument(
         "--scenario", action="extend", nargs="+", metavar="ID", help="scenario ids or all"
     )

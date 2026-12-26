@@ -25,6 +25,10 @@ class CheckpointStore:
     def put(self, key: str, value: Any) -> None:
         self._data[key] = value
 
+    def put_local(self, key: str, value: Any) -> None:
+        """Keep a live framework object only for this process lifetime."""
+        self._data[key] = value
+
     def snapshot(self) -> dict[str, Any]:
         return dict(self._data)
 
