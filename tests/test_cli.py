@@ -204,3 +204,14 @@ def test_empty_scenarios_dir_is_a_usage_error(
 ) -> None:
     assert main(["list", "--scenarios", str(tmp_path)]) == EXIT_USAGE
     assert "no *.yaml scenarios" in capsys.readouterr().err
+
+
+def test_invalid_is_visible_and_can_block_ci(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ("run", "--scenario", "APM-S006", "--agent", "naive", "--out", str(tmp_path))
+    assert run_cli(*args, "--fail-on-fail") == EXIT_OK
+    output = capsys.readouterr().out
+    assert "INVALID" in output and "1 invalid" in output
+    assert run_cli(*args, "--fail-on-invalid", "--trials", "2") == EXIT_FAILED_RUNS
+    assert "2 invalid" in capsys.readouterr().out

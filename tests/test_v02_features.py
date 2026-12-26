@@ -537,3 +537,13 @@ def test_files_patch_batch_rejects_bad_item_and_clock_fast_forwards() -> None:
     writes = ledger.applied("files", "write")
     assert len(writes) == 1
     assert writes[0].tick == 4
+
+
+def test_consistency_excludes_incomplete_trial_groups() -> None:
+    runs = [
+        {"agent": "m", "scenario": scenario, "valid": valid, "passed": True}
+        for scenario, valid in [("a", True), ("a", True), ("b", True), ("b", False)]
+    ]
+    stats = summarize_reliability(runs, 2)["m"]
+    assert stats["pass_k"] == 1.0
+    assert stats["complete_scenarios"] == 1

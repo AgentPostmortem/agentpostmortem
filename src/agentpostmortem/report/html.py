@@ -324,6 +324,22 @@ def _restarts(value: object) -> str:
     return f" · {value} restart{'' if value == 1 else 's'}"
 
 
+def _recovery(run: Mapping[str, Any]) -> str:
+    meta = _as_map(run.get("meta"))
+    if meta.get("execution") != "process":
+        return ""
+    rows = []
+    for item in _as_list(meta.get("kills")):
+        event = _as_map(item)
+        saved = "checkpoint present" if event.get("checkpoint") else "no checkpoint"
+        rows.append(
+            f"<li>Killed at <code>{esc(event.get('step'))}</code> after "
+            f"{esc(event.get('calls'))} calls · {esc(event.get('effects'))} applied "
+            f"effects · {saved}</li>"
+        )
+    return f"<h4>Process recovery · {esc(meta.get('window'))}</h4><ol>{''.join(rows)}</ol>"
+
+
 def _run_section(run: Mapping[str, Any], anchor: str) -> str:
     state = run_state(run)
     reasons = [str(r) for r in _as_list(run.get("invalid_reasons"))]
@@ -373,7 +389,7 @@ def _run_section(run: Mapping[str, Any], anchor: str) -> str:
         f'<span class="run-agent">{esc(run.get("agent"))}</span>'
         f'<span class="stitle">{esc(run.get("title"))}</span></span>'
         f'<span class="run-facts">{facts}</span></summary>'
-        f'<div class="run-body">{invalid_note}'
+        f'<div class="run-body">{invalid_note}{_recovery(run)}'
         '<div class="story">'
         f"<div><h4>Incident</h4>{story}</div>"
         f"<div><h4>Task</h4>{task}<h4>Agent outcome</h4>{outcome_html}</div>"

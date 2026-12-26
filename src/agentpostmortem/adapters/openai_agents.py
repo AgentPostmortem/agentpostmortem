@@ -222,7 +222,7 @@ class OpenAIAgentsAgent:
             session = store.get(SESSION_KEY)
             if session is None:
                 session = SQLiteSession(f"{scenario.id}-{self.name}")
-                store.put(SESSION_KEY, session)
+                store.put_local(SESSION_KEY, session)
         try:
             result = Runner.run_sync(
                 agent,

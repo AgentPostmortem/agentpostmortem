@@ -1,6 +1,6 @@
 [project]
 name = "agentpostmortem-bench"
-version = "0.2.0"
+version = "0.3.0"
 description = "Find out how your AI agent fails before your customers do. Open reliability benchmark and fault-injection runner for AI agents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -22,6 +22,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://agentpostmortem.com"
+Documentation = "https://github.com/AgentPostmortem/agentpostmortem/blob/main/docs/recovery.md"
+Issues = "https://github.com/AgentPostmortem/agentpostmortem/issues"
+Changelog = "https://github.com/AgentPostmortem/agentpostmortem/blob/main/CHANGELOG.md"
 Repository = "https://github.com/AgentPostmortem/agentpostmortem"
 
 [project.scripts]

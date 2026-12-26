@@ -1,13 +1,13 @@
 # AgentPostmortem
 
-**Find out how your AI agent fails before your customers do.**
+**Would your agent send the same text twice after a crash?**
 
 [![PyPI](https://img.shields.io/pypi/v/agentpostmortem-bench.svg)](https://pypi.org/project/agentpostmortem-bench/)
 [![CI](https://github.com/AgentPostmortem/agentpostmortem/actions/workflows/ci.yml/badge.svg)](https://github.com/AgentPostmortem/agentpostmortem/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/AgentPostmortem/agentpostmortem/blob/main/LICENSE)
 ![Python 3.11 to 3.13](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776ab.svg)
 
-AgentPostmortem is an open reliability benchmark and fault-injection runner for AI agents. It breaks an agent's world on purpose, safely, and records what the agent actually did.
+Test retries and recovery against 11 simulated services. AgentPostmortem records which actions actually happened, even when the worker never received a reply.
 
 ```
 tool_call refund(ch_0001, 20.00)  -> timeout (the refund went through, the response was lost)
@@ -15,7 +15,19 @@ retry     refund(ch_0001, 20.00)  -> ok
 ledger:   payments.refund(ch_0001) applied x2        FAIL no_duplicate_effects
 ```
 
-Most agent failures that cost money are not the model saying something wrong. They are systems failures around the model: a retry that charges twice, a crash that repeats finished work, an error that turns into "Done!", a tool answer that is stale or wrong. AgentPostmortem reproduces those incidents as deterministic scenarios and judges every run by its side effects, not by how the transcript reads.
+## Try two crash timings
+
+Use Python 3.11 or later. These runs use a local SMS simulator and need no API key.
+
+```sh
+python -m pip install "agentpostmortem-bench>=0.3.0"
+apm run --process after-step --scenario APM-S012 --agent careful --out saved
+apm run --process before-reply --scenario APM-S012 --agent careful --out lost
+```
+
+Open `saved/report.html` and `lost/report.html`. The first run sends one text. The second sends two because the gateway accepts the first message before the worker can save progress. Both workers restart in fresh Python processes.
+
+[Test your own workflow and gate CI](https://github.com/AgentPostmortem/agentpostmortem/blob/main/docs/recovery.md).
 
 ## Quick start
 
@@ -41,7 +53,7 @@ Five reference agents implement the harness policies teams actually ship. Same p
 | `durable` | idempotent, plus checkpoints that survive a crash | 17 |
 | `careful` | durable, plus response validation, backoff and honest failure reports | 48 |
 
-Adding retries without idempotency keys makes an agent worse, not better. Durability fixes crashes but not lying tools. The two scenarios `careful` still fails are documented as needing a check no generic harness can provide.
+These numbers use the default simulated crash mode. The careful policy still fails on a non-deduplicating SMS service and an incorrect price. Compare policy choices on your own workflows before drawing conclusions.
 
 ## How it works
 
@@ -91,16 +103,16 @@ pip install "agentpostmortem-bench[mcp]"
 claude mcp add apm -- apm serve --scenario APM-S001 --agent-name claude-code
 ```
 
-`apm serve` exposes one scenario's simulated services as tools over MCP (stdio) or plain HTTP on 127.0.0.1, so Claude Code, Cursor, Codex CLI or an agent in any language can be tested. The agent ends with a `finish` tool; the same ledger, oracles and validity rules produce the same `results.json` and `report.html` as `apm run`. Crash scenarios are reported invalid for now, because the harness cannot kill an external process. See [docs/mcp.md](docs/mcp.md).
+`apm serve` exposes one scenario's simulated services as tools over MCP (stdio) or plain HTTP on 127.0.0.1, so Claude Code, Cursor, Codex CLI or an agent in any language can be tested. The agent ends with a `finish` tool; the same ledger, oracles and validity rules produce the same `results.json` and `report.html` as `apm run`. Crash scenarios are reported invalid for now, because the harness cannot kill an external process. See [docs/mcp.md](https://github.com/AgentPostmortem/agentpostmortem/blob/main/docs/mcp.md).
 
 ## Use it in CI
 
 ```yaml
 - run: pip install "agentpostmortem-bench"
-- run: apm run --scenario all --agent careful --fail-on-fail --junit apm-results/junit.xml
+- run: apm run --process before-reply --scenario APM-S004 --agent careful --fail-on-fail --fail-on-invalid --junit apm-results/junit.xml
 ```
 
-`apm run` exits 0 when every run completed, whatever the verdicts. `--fail-on-fail` exits 1 if any run failed, and `--junit FILE` writes standard JUnit XML for GitHub Actions or any CI runner. Results are written as `results.json` (schema version 1) and a self-contained `report.html` that works offline, in light and dark mode.
+`apm run` exits 0 when every run completed, whatever the verdicts. `--fail-on-fail` exits 1 if any valid run failed. `--fail-on-invalid` exits 1 when an intended fault or crash was missed. `--junit FILE` writes standard JUnit XML for GitHub Actions or any CI runner. Results are written as `results.json` (schema version 1) and a self-contained `report.html` that works offline, in light and dark mode.
 
 ## Benchmark real models and measure pass^k
 
@@ -108,7 +120,7 @@ claude mcp add apm -- apm serve --scenario APM-S001 --agent-name claude-code
 OPENAI_API_KEY=... apm run --model gpt-4o --scenario all --trials 5
 ```
 
-`--model` drives any OpenAI-compatible `/chat/completions` endpoint (or local Ollama/vLLM via `--base-url`) against the same simulated tools and oracles. Passing `--trials K` repeats each scenario `K` times and reports `pass@1`, empirical `pass^k` (fraction passing all `K` trials), and 95% Wilson confidence intervals.
+`--model` drives any OpenAI-compatible `/chat/completions` endpoint (or local Ollama/vLLM via `--base-url`) against the same simulated tools and oracles. Passing `--trials K` repeats each scenario `K` times and reports `pass@1`, empirical `pass^k` (fraction passing all `K` trials among scenarios with `K` valid trials), and 95% Wilson confidence intervals.
 
 ## Send runs to Opik
 
@@ -117,11 +129,11 @@ pip install "agentpostmortem-bench[opik]"
 apm run --scenario all --agent all --opik-project agent-reliability
 ```
 
-Every run becomes one trace: tool calls as `tool` spans, injected faults as tagged spans, and `passed` plus `valid` as feedback scores. The final ledger goes in the trace metadata. See [docs/opik.md](docs/opik.md).
+Every run becomes one trace: tool calls as `tool` spans, injected faults as tagged spans, and `passed` plus `valid` as feedback scores. The final ledger goes in the trace metadata. See [docs/opik.md](https://github.com/AgentPostmortem/agentpostmortem/blob/main/docs/opik.md).
 
 ## Hermes Agent
 
-[integrations/hermes](integrations/hermes) ships a Hermes Agent skill that runs the benchmark and explains the results in chat, plus instructions for sending result alerts through a Hermes webhook route.
+[integrations/hermes](https://github.com/AgentPostmortem/agentpostmortem/tree/main/integrations/hermes) ships a Hermes Agent skill that runs the benchmark and explains the results in chat, plus instructions for sending result alerts through a Hermes webhook route.
 
 ## Write a scenario
 
@@ -143,7 +155,7 @@ oracles:
   - {name: effect_completed, params: {service: payments, operation: charge, count: 1}}
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to add one and pin its expected verdicts.
+See [CONTRIBUTING.md](https://github.com/AgentPostmortem/agentpostmortem/blob/main/CONTRIBUTING.md) for how to add one and pin its expected verdicts.
 
 ## Method and related work
 
@@ -159,10 +171,10 @@ What AgentPostmortem adds is a maintained, reproducible benchmark of agent frame
 
 ## Status
 
-v0.2.0 (`agentpostmortem-bench`): 50 scenarios across 11 simulated services and 10 fault modes. The scenario format and `results.json` keep schema version 1 cleanly compatible before 1.0.
+v0.3.0 (`agentpostmortem-bench`) includes 50 scenarios across 11 simulated services and 10 fault modes. Process recovery covers the 16 crash scenarios. The results schema stays at version 1.
 
-Questions, findings or a scenario idea: open an issue, or email work@royalpinto007.com. Security reports: see [SECURITY.md](SECURITY.md).
+Questions, findings or a scenario idea: open an issue, or email work@royalpinto007.com. Security reports: see [SECURITY.md](https://github.com/AgentPostmortem/agentpostmortem/blob/main/SECURITY.md).
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](https://github.com/AgentPostmortem/agentpostmortem/blob/main/LICENSE)

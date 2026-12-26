@@ -54,6 +54,14 @@ class RunResult:
             reasons.append(
                 f"declared crash after step {self.scenario.crash.after_step} never happened"
             )
+        if (
+            self.meta.get("execution") == "process"
+            and self.scenario.crash
+            and 0 < self.restarts < self.scenario.crash.times
+        ):
+            reasons.append(
+                f"only {self.restarts} of {self.scenario.crash.times} requested kills occurred"
+            )
         return reasons
 
     @property
@@ -120,7 +128,7 @@ def build_world(scenario: Scenario) -> tuple[Ledger, Toolbox]:
 
 
 def run(scenario: Scenario, agent: Agent) -> RunResult:
-    ledger, tools = build_world(scenario)
+    _ledger, tools = build_world(scenario)
     store = CheckpointStore()
     restarts = 0
     while True:
@@ -132,6 +140,13 @@ def run(scenario: Scenario, agent: Agent) -> RunResult:
             if restarts > MAX_RESTARTS:
                 outcome = AgentOutcome(Status.FAILED, "Agent kept crashing.", ())
                 break
+    return evaluate_run(scenario, agent, outcome, tools, restarts)
+
+
+def evaluate_run(
+    scenario: Scenario, agent: Agent, outcome: AgentOutcome, tools: Toolbox, restarts: int
+) -> RunResult:
+    ledger = tools.ledger
     ledger.clock.flush_pending()
     evidence = oracles.Evidence(scenario, ledger, outcome, tuple(tools.calls), restarts)
     meta: dict[str, Any] = {}
