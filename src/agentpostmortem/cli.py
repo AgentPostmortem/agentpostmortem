@@ -45,6 +45,7 @@ from agentpostmortem.report.results import (
     load_results,
     resolve_generated_at,
     run_record,
+    run_state,
 )
 from agentpostmortem.runner import run
 from agentpostmortem.server.session import DEFAULT_AGENT_NAME, ReportWriter, Session
@@ -183,19 +184,23 @@ def cmd_show(args: argparse.Namespace, out: TextIO) -> int:
 
 def _matrix_table(results: dict[str, Any]) -> str:
     agents: list[str] = results["agents"]
-    grouped: dict[tuple[str, str], list[bool]] = {}
+    grouped: dict[tuple[str, str], list[str]] = {}
     for record in results["runs"]:
-        grouped.setdefault((record["scenario"], record["agent"]), []).append(bool(record["passed"]))
+        grouped.setdefault((record["scenario"], record["agent"]), []).append(run_state(record))
 
     def _cell(sid: str, agent: str) -> str:
         outcomes = grouped.get((sid, agent), [])
-        if len(outcomes) <= 1:
-            return "PASS" if outcomes and outcomes[0] else "FAIL"
-        return f"{sum(outcomes)}/{len(outcomes)}"
+        invalid = outcomes.count("invalid")
+        valid = len(outcomes) - invalid
+        if not valid:
+            return "INVALID"
+        if len(outcomes) == 1:
+            return "PASS" if outcomes[0] == "passed" else "FAIL"
+        return f"{outcomes.count('passed')}/{valid}" + (f" ({invalid} invalid)" if invalid else "")
 
     rows = [(s["id"], *(_cell(s["id"], a) for a in agents)) for s in results["scenarios"]]
     summary = results["summary"]
-    tail = f"{summary['passed']} passed, {summary['failed']} failed, {summary['total']} runs"
+    tail = f"{summary['passed']} passed, {summary['failed']} failed, {summary['invalid']} invalid, {summary['total']} runs"
     reliability = summary.get("reliability")
     if isinstance(reliability, dict) and reliability:
         lines = [
@@ -294,6 +299,8 @@ def cmd_run(args: argparse.Namespace, out: TextIO) -> int:
             raise UsageError(str(exc)) from exc
         print(f"reported {reported} runs to Opik project {opik_project}", file=out)
 
+    if args.fail_on_invalid and results["summary"]["invalid"]:
+        return EXIT_FAILED_RUNS
     failed = results["summary"]["failed"]
     return EXIT_FAILED_RUNS if args.fail_on_fail and failed else EXIT_OK
 
@@ -460,6 +467,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", default=DEFAULT_OUT, metavar="DIR", help=f"output directory ({DEFAULT_OUT})"
     )
     p_run.add_argument("--json", action="store_true", help="print results.json to stdout")
+    p_run.add_argument(
+        "--fail-on-invalid",
+        action="store_true",
+        help="exit 1 if a fault or crash was not exercised",
+    )
     p_run.add_argument(
         "--fail-on-fail", action="store_true", help="exit 1 when any run fails (for CI)"
     )
