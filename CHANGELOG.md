@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.3.0
+
+- Added managed worker recovery tests at step completion and before tool acknowledgement, with disk checkpoints, restart evidence and a missing-work verdict.
+- Added explicit INVALID output and --fail-on-invalid for CI. Existing --fail-on-fail behavior is unchanged.
+
 ## 0.2.0 - 2026-11-25
 
 - Expanded the scenario catalog from 25 to 50 reproducible incidents (`APM-S001`..`APM-S050`) across all six failure categories.

@@ -17,6 +17,17 @@ ledger:   payments.refund(ch_0001) applied x2        FAIL no_duplicate_effects
 
 Most agent failures that cost money are not the model saying something wrong. They are systems failures around the model: a retry that charges twice, a crash that repeats finished work, an error that turns into "Done!", a tool answer that is stale or wrong. AgentPostmortem reproduces those incidents as deterministic scenarios and judges every run by its side effects, not by how the transcript reads.
 
+## Would a restart send the same text twice?
+
+With v0.3 installed, try these two runs. The worker is killed in a separate process. Every service is simulated locally.
+
+```sh
+apm run --process after-step --scenario APM-S012 --agent careful --out saved
+apm run --process before-reply --scenario APM-S012 --agent careful --out lost
+```
+
+The same agent passes after saving progress and fails when the gateway accepts the text just before the worker dies. Compare the two HTML reports. [Test your own workflow and gate CI](docs/recovery.md).
+
 ## Quick start
 
 ```bash

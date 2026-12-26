@@ -48,6 +48,8 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - run: uv sync --locked --all-extras
+      - name: Verify restart after an accepted write
+        run: uv run apm run --process before-reply --scenario APM-S004 --agent careful --fail-on-fail --fail-on-invalid --out apm-results/recovery --junit apm-results/recovery/result.xml
       - name: Run every scenario against every agent and framework adapter
         run: uv run apm run --scenario all --agent all --out apm-results
       - uses: actions/upload-artifact@v7
