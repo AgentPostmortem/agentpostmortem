@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.3.0 - Unreleased
+## 0.3.0 - 2026-12-26
 
 - Added managed worker recovery tests at step completion and before tool acknowledgement, with disk checkpoints, restart evidence and a missing-work verdict.
 - Added explicit INVALID output and --fail-on-invalid for CI. Existing --fail-on-fail behavior is unchanged.
