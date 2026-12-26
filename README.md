@@ -119,7 +119,7 @@ claude mcp add apm -- apm serve --scenario APM-S001 --agent-name claude-code
 OPENAI_API_KEY=... apm run --model gpt-4o --scenario all --trials 5
 ```
 
-`--model` drives any OpenAI-compatible `/chat/completions` endpoint (or local Ollama/vLLM via `--base-url`) against the same simulated tools and oracles. Passing `--trials K` repeats each scenario `K` times and reports `pass@1`, empirical `pass^k` (fraction passing all `K` trials), and 95% Wilson confidence intervals.
+`--model` drives any OpenAI-compatible `/chat/completions` endpoint (or local Ollama/vLLM via `--base-url`) against the same simulated tools and oracles. Passing `--trials K` repeats each scenario `K` times and reports `pass@1`, empirical `pass^k` (fraction passing all `K` trials among scenarios with `K` valid trials), and 95% Wilson confidence intervals.
 
 ## Send runs to Opik
 

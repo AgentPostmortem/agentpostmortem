@@ -119,18 +119,23 @@ def summarize_reliability(runs: Sequence[Mapping[str, Any]], trials: int) -> dic
         valid_count = len(all_valid)
         passed_count = sum(1 for r in all_valid if r.get("passed"))
         pass_at_1 = round(passed_count / valid_count, 4) if valid_count else 0.0
+        complete = 0
         consistent = 0
         for items in scenarios.values():
             valid_trials = [r for r in items if r.get("valid") is not False]
-            if len(valid_trials) == trials and all(r.get("passed") for r in valid_trials):
+            if len(valid_trials) != trials:
+                continue
+            complete += 1
+            if all(r.get("passed") for r in valid_trials):
                 consistent += 1
-        pass_k = round(consistent / len(scenarios), 4) if scenarios else 0.0
+        pass_k = round(consistent / complete, 4) if complete else 0.0
         reliability[agent] = {
             "trials": trials,
             "valid": valid_count,
             "passed": passed_count,
             "pass_at_1": pass_at_1,
             "wilson_95": wilson_interval(passed_count, valid_count),
+            "complete_scenarios": complete,
             "pass_k": pass_k,
             "expected_pass_k": round(pass_at_1**trials, 4),
         }

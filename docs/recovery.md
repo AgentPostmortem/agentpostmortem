@@ -54,3 +54,5 @@ Omit --scenario to select crash scenarios. Omit --agent for the five reference p
 * Each worker has 30 seconds by default. Unexpected exits and timeouts abort with an error. Only the runner's own managed worker is killed.
 * An unreachable boundary, fewer kills than requested or a missing fault makes a trial INVALID. A durable agent can skip the second requested crash by correctly skipping work. Inspect invalid_reasons. JUnit marks these skipped. The two CI flags independently exit 1 for failed and invalid results.
 * The recovery_complete check requires a completed outcome and a successful tool call for every plan step across attempts. Scenario oracles check the actual effects. Inspect meta.kills for cumulative calls, applied effects and checkpoint presence at each kill. A file's presence does not prove that it contains the latest step.
+
+For repeated runs, pass@1 uses valid trials. The pass^k denominator includes only scenarios with all k trials valid. Check complete_scenarios before interpreting the numeric rate. When it is zero, the CLI reports no estimate and JSON retains a numeric zero for compatibility.

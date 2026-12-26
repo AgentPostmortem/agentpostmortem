@@ -207,12 +207,18 @@ def _matrix_table(results: dict[str, Any]) -> str:
     )
     reliability = summary.get("reliability")
     if isinstance(reliability, dict) and reliability:
-        lines = [
-            f"  {agent}: pass@1={stats['pass_at_1']:.0%} "
-            f"(95% CI {stats['wilson_95'][0]:.0%}..{stats['wilson_95'][1]:.0%}), "
-            f"pass^{stats['trials']}={stats['pass_k']:.0%}"
-            for agent, stats in reliability.items()
-        ]
+        lines = []
+        for agent, stats in reliability.items():
+            if not stats["valid"]:
+                lines.append(f"  {agent}: no valid trials")
+                continue
+            complete = stats["complete_scenarios"]
+            rate = f"{stats['pass_k']:.0%}" if complete else "n/a"
+            lines.append(
+                f"  {agent}: pass@1={stats['pass_at_1']:.0%} "
+                f"(95% CI {stats['wilson_95'][0]:.0%}..{stats['wilson_95'][1]:.0%}), "
+                f"pass^{stats['trials']}={rate} ({complete} complete scenarios)"
+            )
         tail += "\nReliability:\n" + "\n".join(lines)
     return format_table(("SCENARIO", *agents), rows) + "\n\n" + tail
 
